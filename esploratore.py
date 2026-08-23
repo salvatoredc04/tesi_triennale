@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+esploratore.py — il layer di testing.
+
+Sono i meccanismi che trasformano un agente che clicca in un esploratore che
+copre. Operano tutti sull'osservazione e sul ciclo, sono identici nelle tre
+condizioni e non consumano token. E' la parte che nessuna API fornisce, perche'
+nessuna API e' pensata per esplorare a copertura.
+"""
+
+import glob
+import os
+import re
+import subprocess
+
+import adb
+
+
+# --------------------------------------------------------------------------
+# Denominatore della copertura
+# --------------------------------------------------------------------------
+
+def _trova_aapt2():
+    radice = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+    if not radice:
+        casa = os.path.expanduser("~")
+        for c in (os.path.join(casa, "AppData", "Local", "Android", "Sdk"),
+                  os.path.join(casa, "Android", "Sdk")):
+            if os.path.isdir(c):
+                radice = c
+                break
+    if not radice:
+        return None
+    trovati = sorted(glob.glob(os.path.join(radice, "build-tools", "*", "aapt2*")))
+    trovati = [t for t in trovati if t.endswith("aapt2") or t.endswith("aapt2.exe")]
+    return trovati[-1] if trovati else None
+
+
+def activity_dichiarate(package, escluse, cartella):
+    """Elenco delle activity dell'app, letto dal manifest.
+
+    Non si usa la Activity Resolver Table di dumpsys package, che elenca le sole
+    activity con un intent filter (decisione 1). Le activity di diagnostica
+    incluse nella build di debug si tolgono per nome.
+    """
+    file_elenco = os.path.join(cartella, "activities.txt")
+
+    aapt2 = _trova_aapt2()
+    if aapt2:
+        apk_dispositivo = adb.esegui(["shell", "pm", "path", package]).strip()
+        apk_dispositivo = apk_dispositivo.split(":", 1)[-1].strip().splitlines()[0]
+        apk_locale = os.path.join(cartella, "app.apk")
+        adb.esegui(["pull", apk_dispositivo, apk_locale], timeout=180)
+        res = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml",
+                              apk_locale], capture_output=True)
+        testo = res.stdout.decode("utf-8", "replace")
+        nomi = set()
+        dentro = False
+        for riga in testo.splitlines():
+            if re.search(r'E:\s*activity(-alias)?\b', riga):
+                dentro = True
+                continue
+            if re.search(r'E:\s*\w+', riga) and not re.search(r'E:\s*(intent-filter|action|category|data|meta-data)', riga):
+                if not re.search(r'E:\s*activity', riga):
+                    dentro = False
+            if dentro:
+                m = re.search(r'A:\s*(?:android:)?name[^=]*="([^"]+)"', riga)
+                if m:
+                    nomi.add(m.group(1))
+                    dentro = False
+        elenco = sorted(n for n in nomi if n and not n.startswith("android."))
+    elif os.path.exists(file_elenco):
+        elenco = [r.strip() for r in open(file_elenco, encoding="utf-8") if r.strip()]
+    else:
+        raise RuntimeError(
+            "aapt2 non trovato e activities.txt assente: il denominatore della "
+            "copertura non e' determinabile, e un denominatore sbagliato e' peggio "
+            "di un run mancato.")
+
+    elenco = [a for a in elenco if a not in escluse]
+    with open(file_elenco, "w", encoding="utf-8") as f:
+        for a in elenco:
+            f.write(a + "\n")
+    return elenco
+
+
+def normalizza(activity, package):
+    """Da package/.Nome oppure package/nome.completo alla forma canonica."""
+    if not activity:
+        return None
+    nome = activity.split("/")[-1]
+    if nome.startswith("."):
+        nome = package + nome
+    return nome
+
+
+# --------------------------------------------------------------------------
+# Crash
+# --------------------------------------------------------------------------
+
+RE_ECCEZIONE = re.compile(r"^\s*(?:FATAL EXCEPTION.*|.*?)\b([\w.]*(?:Exception|Error))\b")
+
+
+def firma_crash(testo, package):
+    """Coppia (classe dell'eccezione, primo frame che appartiene al package).
+
+    E' il criterio di unicizzazione: senza, i conteggi non sono confrontabili
+    con quelli della letteratura.
+    """
+    if not testo or "FATAL EXCEPTION" not in testo and "ANR in" not in testo:
+        return None
+    eccezione, frame = "", ""
+    for riga in testo.splitlines():
+        if not eccezione:
+            m = re.search(r"([\w.]+(?:Exception|Error))", riga)
+            if m and ("FATAL" in testo[:testo.find(riga) + 1] or True):
+                eccezione = m.group(1)
+        if not frame and package.split(".")[0] in riga and " at " in riga:
+            m = re.search(r"at\s+([\w.$]+\.[\w$<>]+)\(", riga)
+            if m and package.split(".")[0] in m.group(1):
+                frame = m.group(1)
+        if eccezione and frame:
+            break
+    if not eccezione:
+        return None
+    return "%s @ %s" % (eccezione, frame or "sconosciuto")
+
+
+# --------------------------------------------------------------------------
+# L'esploratore
+# --------------------------------------------------------------------------
+
+class Esploratore(object):
+
+    def __init__(self, conf, cartella):
+        self.conf = conf
+        self.package = conf["package"]
+        self.main = conf["main_activity"]
+        self.escluse = set(conf.get("activities_escluse", []))
+        self.dichiarate = activity_dichiarate(self.package, self.escluse, cartella)
+        self.visitate = set()
+        self.crash = {}                 # firma -> numero di occorrenze
+        self.stato_precedente = None
+        self.stati_uguali = 0
+        self.soglia = conf.get("soglia_stagnazione", 3)
+        self.token = 0
+        self.budget = conf["budget_token"]
+        self.larghezza, self.altezza = adb.dimensioni_schermo()
+
+    # --- copertura --------------------------------------------------------
+
+    def registra_activity(self, activity):
+        nome = normalizza(activity, self.package)
+        if not nome:
+            return
+        if nome in self.escluse:
+            return
+        if nome in self.dichiarate:
+            self.visitate.add(nome)
+
+    def copertura(self):
+        tot = len(self.dichiarate) or 1
+        return len(self.visitate), len(self.dichiarate), 100.0 * len(self.visitate) / tot
+
+    # --- stato e stagnazione ---------------------------------------------
+
+    def aggiorna_stato(self, activity, firma):
+        stato = "%s#%s" % (normalizza(activity, self.package) or "?", firma)
+        if stato == self.stato_precedente:
+            self.stati_uguali += 1
+        else:
+            self.stati_uguali = 0
+        cambiato = stato != self.stato_precedente
+        self.stato_precedente = stato
+        return stato, cambiato
+
+    def in_stagnazione(self):
+        return self.stati_uguali >= self.soglia
+
+    def esci_dal_tarpit(self):
+        """Escalation deterministica, in quest'ordine. Ritorna cosa si e' fatto.
+
+        L'intervento si registra come tale e non si attribuisce al modello.
+        """
+        livello = self.stati_uguali - self.soglia
+        if livello <= 0:
+            adb.indietro()
+            return "indietro"
+        if livello == 1:
+            adb.scorri("SU", self.larghezza, self.altezza)
+            return "scorrimento"
+        adb.avvia_app(self.package, self.main)
+        self.stati_uguali = 0
+        return "riavvio"
+
+    # --- contenimento -----------------------------------------------------
+
+    def contieni(self):
+        """Se non siamo piu' nell'app sotto test si rientra. Valgono come fuori
+        anche le activity escluse: LeakCanary sta dentro lo stesso package,
+        quindi il controllo sul solo pacchetto non basta."""
+        for tentativo in range(2):
+            activity = adb.activity_corrente()
+            pacchetto = activity.split("/")[0] if activity and "/" in activity else None
+            nome = normalizza(activity, self.package)
+            if pacchetto == self.package and nome not in self.escluse:
+                return None
+            adb.indietro()
+        activity = adb.activity_corrente()
+        pacchetto = activity.split("/")[0] if activity and "/" in activity else None
+        nome = normalizza(activity, self.package)
+        if pacchetto != self.package or nome in self.escluse:
+            adb.avvia_app(self.package, self.main)
+            return "riavvio"
+        return "indietro"
+
+    # --- crash ------------------------------------------------------------
+
+    def controlla_crash(self):
+        testo = adb.leggi_crash()
+        firma = firma_crash(testo, self.package)
+        if not firma:
+            return None
+        self.crash[firma] = self.crash.get(firma, 0) + 1
+        adb.pulisci_logcat()
+        adb.avvia_app(self.package, self.main)
+        return firma
+
+    # --- budget -----------------------------------------------------------
+
+    def somma_token(self, token_in, token_out):
+        self.token += token_in + token_out
+
+    def budget_esaurito(self):
+        return self.token >= self.budget
