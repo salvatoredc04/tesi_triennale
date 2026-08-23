@@ -13,6 +13,7 @@ import glob
 import os
 import re
 import subprocess
+import time
 
 import adb
 
@@ -269,6 +270,7 @@ class Esploratore(object):
             if pacchetto == self.package and nome not in self.escluse:
                 return None
             adb.indietro()
+            time.sleep(1)
         activity = adb.activity_corrente()
         pacchetto = activity.split("/")[0] if activity and "/" in activity else None
         nome = normalizza(activity, self.package)

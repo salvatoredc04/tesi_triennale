@@ -30,7 +30,14 @@ def carica_config(percorso="config.json"):
 
 
 def cartella_run(conf, modalita, etichetta):
-    nome = "run_%s_%s" % (modalita, etichetta or datetime.now().strftime("%Y%m%d_%H%M%S"))
+    """`run_<modalita>_<etichetta>_<data>`, come vuole la specifica.
+
+    La data c'e' sempre, anche quando l'etichetta e' data: senza, un secondo
+    lancio della campagna riscriverebbe sopra i risultati del primo, e i
+    risultati dei run non si toccano.
+    """
+    marca = datetime.now().strftime("%Y%m%d_%H%M%S")
+    nome = "run_%s_%s_%s" % (modalita, etichetta, marca) if etichetta         else "run_%s_%s" % (modalita, marca)
     percorso = os.path.join(conf.get("out", "risultati"), nome)
     os.makedirs(os.path.join(percorso, "screenshots"), exist_ok=True)
     os.makedirs(os.path.join(percorso, "xml"), exist_ok=True)
@@ -188,14 +195,20 @@ def main():
         if esito == "ok" and not cambiato:
             azioni_senza_effetto += 1
 
+        # Gli interventi del layer di testing, tutti dopo la verifica. Un passo
+        # puo' averne piu' di uno e si registrano tutti: sono la parte di cio'
+        # che e' successo che non va attribuita al modello.
+        del_passo = []
         crash = esploratore.rileva_crash()
         if crash:
             esploratore.riavvia()
-        intervento = esploratore.contieni()
-        if crash:
-            intervento = "riavvio dopo crash"
+            del_passo.append("riavvio dopo crash")
+        contenimento = esploratore.contieni()
+        if contenimento:
+            del_passo.append("contenimento: %s" % contenimento)
         if esploratore.in_stagnazione():
-            intervento = esploratore.esci_dal_tarpit()
+            del_passo.append("tarpit: %s" % esploratore.esci_dal_tarpit())
+        intervento = " + ".join(del_passo) or None
         if intervento:
             interventi += 1
 

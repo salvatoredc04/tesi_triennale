@@ -44,6 +44,12 @@ def _suffisso(modalita):
     )
 
 
+def _nome_breve(activity):
+    """Solo il nome della classe: il ciclo tiene i nomi completi, ma nel
+    prompt il package ripetuto dieci volte e' un costo senza informazione."""
+    return (activity or "sconosciuta").split("/")[-1].split(".")[-1]
+
+
 def costruisci(percezione, osservazione, activity, visitate, totale, cronologia):
     """Prefisso fisso, blocco variabile, suffisso fisso.
 
@@ -52,11 +58,11 @@ def costruisci(percezione, osservazione, activity, visitate, totale, cronologia)
     parti = [RUOLO, ""]
 
     parti.append("STATO DELL'ESPLORAZIONE")
-    parti.append("Schermata corrente: %s" % (activity or "sconosciuta"))
+    parti.append("Schermata corrente: %s" % _nome_breve(activity))
     if visitate:
         parti.append("Schermate gia' visitate (%d su %d):" % (len(visitate), totale))
         for a in sorted(visitate):
-            parti.append("  %s" % a.split("/")[-1])
+            parti.append("  %s" % _nome_breve(a))
     else:
         parti.append("Nessuna schermata ancora visitata.")
     parti.append("")
