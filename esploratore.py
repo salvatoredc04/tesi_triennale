@@ -295,25 +295,33 @@ class Esploratore(object):
 
     # --- contenimento -----------------------------------------------------
 
-    def contieni(self):
-        """Se non siamo piu' nell'app sotto test si rientra. Valgono come fuori
-        anche le activity escluse: LeakCanary sta dentro lo stesso package,
-        quindi il controllo sul solo pacchetto non basta."""
-        for tentativo in range(2):
-            activity = adb.activity_corrente()
-            pacchetto = activity.split("/")[0] if activity and "/" in activity else None
-            nome = normalizza(activity, self.package)
-            if pacchetto == self.package and nome not in self.escluse:
-                return None
-            adb.indietro()
-            time.sleep(1)
+    def _dentro(self):
         activity = adb.activity_corrente()
         pacchetto = activity.split("/")[0] if activity and "/" in activity else None
         nome = normalizza(activity, self.package)
-        if pacchetto != self.package or nome in self.escluse:
+        return pacchetto == self.package and nome not in self.escluse
+
+    def contieni(self):
+        """Se non siamo piu' nell'app sotto test si rientra.
+
+        Valgono come fuori anche le activity escluse: LeakCanary sta dentro lo
+        stesso package, quindi il controllo sul solo pacchetto non basta.
+
+        Ritorna che cosa si e' fatto, e None solo se non c'era niente da fare:
+        premere INDIETRO e poi riportare "nessun intervento" farebbe risultare
+        del modello un rientro deciso dal programma.
+        """
+        premuti = 0
+        for tentativo in range(2):
+            if self._dentro():
+                return "indietro x%d" % premuti if premuti else None
+            adb.indietro()
+            premuti += 1
+            time.sleep(1)
+        if not self._dentro():
             adb.avvia_app(self.package, self.main)
             return "riavvio"
-        return "indietro"
+        return "indietro x%d" % premuti
 
     # --- crash ------------------------------------------------------------
 
