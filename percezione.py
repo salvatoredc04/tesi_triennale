@@ -340,6 +340,44 @@ class PercezioneTesto(Percezione):
         return _per_indice(bersaglio, osservazione)
 
 
+class PercezioneScreenshot(Percezione):
+    """B — il modello vede lo schermo e risponde con coordinate."""
+
+    nome = "B"
+
+    def blocco(self, osservazione):
+        testo = ("SCHERMATA\nL'immagine allegata e' lo schermo del dispositivo, "
+                 "%d per %d pixel, con l'origine in alto a sinistra."
+                 % (osservazione["larghezza"], osservazione["altezza"]))
+        return testo, [osservazione["png"]]
+
+    def risolvi(self, bersaglio, osservazione):
+        m = re.search(r"(-?\d+)\s*[,; ]\s*(-?\d+)", str(bersaglio))
+        if not m:
+            return None
+        x, y = int(m.group(1)), int(m.group(2))
+        if not (0 <= x < osservazione["larghezza"] and 0 <= y < osservazione["altezza"]):
+            return None
+        # Il punto deve cadere su un elemento azionabile col tocco: altrimenti e'
+        # un fallimento di grounding, ed e' una delle due metriche originali.
+        #
+        # I contenitori scorrevoli non contano: un RecyclerView copre quasi tutto
+        # lo schermo, quindi accettarlo farebbe risultare valida qualunque
+        # coordinata e il contatore sarebbe zero per costruzione. Fra i candidati
+        # si prende il piu' piccolo, cioe' quello piu' interno.
+        candidati = []
+        for e in osservazione["elementi"]:
+            if not (e["clickable"] or e["checkable"] or e["editable"]):
+                continue
+            x1, y1, x2, y2 = e["bounds"]
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                candidati.append(((x2 - x1) * (y2 - y1), e))
+        if not candidati:
+            return None
+        candidati.sort(key=lambda c: c[0])
+        return (x, y)
+
+
 class PercezioneIbrida(Percezione):
     """C — il modello vede lo schermo annotato e risponde con un numero."""
 
@@ -364,4 +402,4 @@ class PercezioneIbrida(Percezione):
 
 
 def costruisci(modalita):
-    return {"A": PercezioneTesto, "C": PercezioneIbrida}[modalita]()
+    return {"A": PercezioneTesto, "B": PercezioneScreenshot, "C": PercezioneIbrida}[modalita]()
