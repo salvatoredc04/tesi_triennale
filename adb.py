@@ -152,6 +152,19 @@ def concedi_permessi(package, permessi):
         esegui(["shell", "pm", "grant", package, p], tollera_errore=True)
 
 
+def versione_app(package):
+    """versionName e versionCode dell'app sotto test.
+
+    Vanno nella configurazione del run: senza, l'appendice non puo' dire su
+    quale build sono stati ottenuti i numeri.
+    """
+    testo = esegui(["shell", "dumpsys", "package", package], tollera_errore=True)
+    nome = re.search(r"versionName=(\S+)", testo)
+    codice = re.search(r"versionCode=(\d+)", testo)
+    return "%s (versionCode %s)" % (nome.group(1) if nome else "?",
+                                    codice.group(1) if codice else "?")
+
+
 def dimensioni_schermo():
     testo = esegui(["shell", "wm", "size"])
     m = re.search(r"(\d+)x(\d+)", testo)
