@@ -279,15 +279,22 @@ class Esploratore(object):
 
     # --- crash ------------------------------------------------------------
 
-    def controlla_crash(self):
+    def rileva_crash(self):
+        """Legge il buffer dei crash, deduplica sulla firma, ripulisce il buffer.
+
+        Non riavvia niente: il riavvio e' un intervento, e gli interventi vanno
+        dopo la verifica dell'effetto dell'azione (decisione 24).
+        """
         testo = adb.leggi_crash()
         firma = firma_crash(testo, self.package)
         if not firma:
             return None
         self.crash[firma] = self.crash.get(firma, 0) + 1
         adb.pulisci_logcat()
-        adb.avvia_app(self.package, self.main)
         return firma
+
+    def riavvia(self):
+        adb.avvia_app(self.package, self.main)
 
     # --- budget -----------------------------------------------------------
 

@@ -164,16 +164,10 @@ def main():
         if azione is None:
             esito = "risposta malformata"
         elif azione["tipo"] in ("TAP", "TESTO"):
-            punto = percezione.risolvi(azione["bersaglio"], oss)
+            punto, elemento = percezione.risolvi(azione["bersaglio"], oss)
             if punto is None:
                 bersagli_non_validi += 1
                 esito = "bersaglio non valido"
-            else:
-                for e in oss["elementi"]:
-                    x1, y1, x2, y2 = e["bounds"]
-                    if x1 <= punto[0] <= x2 and y1 <= punto[1] <= y2:
-                        elemento = e
-                        break
 
         if esito == "ok":
             try:
@@ -182,11 +176,10 @@ def main():
                 esito = "esecuzione fallita: %s" % exc
             time.sleep(1)
 
-        crash = esploratore.controlla_crash()
-        intervento = esploratore.contieni()
-        if intervento:
-            interventi += 1
-
+        # La verifica dell'effetto viene prima di qualunque intervento. Il
+        # contenimento e il riavvio dopo un crash cambiano lo stato: eseguirli
+        # per primi attribuirebbe al modello l'effetto dell'intervento
+        # (decisione 24, e ordine dei passi 8 e 10 della specifica).
         dopo = perc.raccogli(adb.dump_xml())
         firma_dopo = perc.firma_stato(dopo)
         activity_dopo = adb.activity_corrente()
@@ -194,6 +187,17 @@ def main():
         cambiato = (firma_dopo != oss["firma"]) or (activity_dopo != oss["activity"])
         if esito == "ok" and not cambiato:
             azioni_senza_effetto += 1
+
+        crash = esploratore.rileva_crash()
+        if crash:
+            esploratore.riavvia()
+        intervento = esploratore.contieni()
+        if crash:
+            intervento = "riavvio dopo crash"
+        if esploratore.in_stagnazione():
+            intervento = esploratore.esci_dal_tarpit()
+        if intervento:
+            interventi += 1
 
         with open(os.path.join(cartella, "screenshots", "passo_%03d.png" % passo), "wb") as f:
             f.write(oss.get("png_annotato") or oss["png"])
@@ -214,7 +218,7 @@ def main():
             "bersaglio": azione["bersaglio"] if azione else None,
             "valore": azione["valore"] if azione else None,
             "motivo": azione["motivo"] if azione else None,
-            "provenienza_etichetta": elemento["provenienza"] if elemento else None,
+            "provenienza_etichetta_bersaglio": elemento["provenienza"] if elemento else None,
             "risolto": list(punto) if punto else None,
             "esito": esito,
             "stato_cambiato": cambiato,
@@ -235,10 +239,6 @@ def main():
         print("passo %3d  %s  %s  token %6d/%d  copertura %d/%d (%.0f%%)  %s"
               % (passo, modalita, (azione or {}).get("tipo", "-"),
                  esploratore.token, conf["budget_token"], visitate, totale, pct, esito))
-
-        if esploratore.in_stagnazione():
-            esploratore.esci_dal_tarpit()
-            interventi += 1
 
         if errore:
             print("  errore API: %s" % errore)

@@ -310,7 +310,13 @@ class Percezione(object):
         raise NotImplementedError
 
     def risolvi(self, bersaglio, osservazione):
-        """Ritorna (x, y) oppure None se il bersaglio non e' valido."""
+        """Ritorna (punto, elemento), oppure (None, None) se il bersaglio non
+        e' valido.
+
+        L'elemento lo restituisce la percezione e non lo ricerca il ciclo: solo
+        qui si sa come il bersaglio e' stato indirizzato, e la ricerca per
+        contenimento sbaglia meta' delle attribuzioni (decisione 23).
+        """
         raise NotImplementedError
 
 
@@ -318,11 +324,11 @@ def _per_indice(bersaglio, osservazione):
     try:
         n = int(str(bersaglio).strip())
     except (TypeError, ValueError):
-        return None
+        return None, None
     for e in osservazione["elementi"]:
         if e["id"] == n:
-            return e["centro"]
-    return None
+            return e["centro"], e
+    return None, None
 
 
 class PercezioneTesto(Percezione):
@@ -354,10 +360,10 @@ class PercezioneScreenshot(Percezione):
     def risolvi(self, bersaglio, osservazione):
         m = re.search(r"(-?\d+)\s*[,; ]\s*(-?\d+)", str(bersaglio))
         if not m:
-            return None
+            return None, None
         x, y = int(m.group(1)), int(m.group(2))
         if not (0 <= x < osservazione["larghezza"] and 0 <= y < osservazione["altezza"]):
-            return None
+            return None, None
         # Il punto deve cadere su un elemento azionabile col tocco: altrimenti e'
         # un fallimento di grounding, ed e' una delle due metriche originali.
         #
@@ -373,9 +379,9 @@ class PercezioneScreenshot(Percezione):
             if x1 <= x <= x2 and y1 <= y <= y2:
                 candidati.append(((x2 - x1) * (y2 - y1), e))
         if not candidati:
-            return None
+            return None, None
         candidati.sort(key=lambda c: c[0])
-        return (x, y)
+        return (x, y), candidati[0][1]
 
 
 class PercezioneIbrida(Percezione):
