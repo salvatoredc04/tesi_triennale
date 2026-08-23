@@ -19,7 +19,7 @@
   "temperatura": 1.0,
   "top_p": 0.9,
   "seed": 1,
-  "max_output_tokens": 120,
+  "max_output_tokens": 1024,
   "pausa_chiamate": 4,
 
   "cronologia_n": 15,

@@ -153,8 +153,8 @@ def main():
             percezione, oss, oss["activity"], esploratore.visitate,
             len(esploratore.dichiarate), cronologia[-conf.get("cronologia_n", 15):])
 
-        risposta, tin, tout, latenza, errore = modello.genera(testo_prompt, immagini)
-        esploratore.somma_token(tin, tout)
+        risposta, tin, tout, tpen, latenza, errore = modello.genera(testo_prompt, immagini)
+        esploratore.somma_token(tin, tout, tpen)
 
         azione = prm.leggi_risposta(risposta) if risposta else None
         if azione is None:
@@ -208,7 +208,8 @@ def main():
             "activity": oss["activity"],
             "stato": stato,
             "elementi": len(oss["elementi"]),
-            "token_in": tin, "token_out": tout, "token_cumulati": esploratore.token,
+            "token_in": tin, "token_out": tout, "token_ragionamento": tpen,
+            "token_cumulati": esploratore.token,
             "azione": azione["tipo"] if azione else None,
             "bersaglio": azione["bersaglio"] if azione else None,
             "valore": azione["valore"] if azione else None,
@@ -250,6 +251,7 @@ def main():
         "modalita": modalita,
         "passi": passo,
         "token_totali": esploratore.token,
+        "token_ragionamento": esploratore.token_pensiero,
         "budget": conf["budget_token"],
         "copertura": {"visitate": visitate, "totale": totale, "percentuale": round(pct, 1)},
         "activity_visitate": sorted(esploratore.visitate),

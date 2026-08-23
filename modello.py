@@ -7,8 +7,15 @@ I token non si stimano mai: si leggono dai metadati della risposta. E' la
 ragione per cui la terminazione a budget e' un criterio e non un'approssimazione.
 """
 
+import logging
 import os
 import time
+
+# La libreria avvisa a ogni chiamata che non conviene usare l'automatic function
+# calling fuori da Chat. Non usiamo funzioni: l'avviso e' solo rumore, e su
+# migliaia di chiamate rende illeggibile il diario della campagna.
+for _nome in ("google_genai.models", "google.genai.models"):
+    logging.getLogger(_nome).setLevel(logging.ERROR)
 
 
 class Modello(object):
@@ -35,7 +42,13 @@ class Modello(object):
         self.ultima_chiamata = time.time()
 
     def genera(self, testo, immagini):
-        """Ritorna (risposta, token_in, token_out, latenza_ms, errore)."""
+        """Ritorna (risposta, token_in, token_out, token_pensiero, latenza_ms, errore).
+
+        I token di ragionamento si restituiscono a parte perche' sul modello in
+        uso non si possono spegnere, valgono circa 350 per chiamata e si pagano:
+        sommarli al budget e' l'unico modo perche' la terminazione a budget
+        misuri quello che dice di misurare (decisione 22).
+        """
         self._attendi()
         contenuti = []
         for png in immagini:
@@ -54,14 +67,15 @@ class Modello(object):
             r = self.client.models.generate_content(
                 model=self.nome, contents=contenuti, config=cfg)
         except Exception as exc:
-            return None, 0, 0, int((time.time() - inizio) * 1000), str(exc)
+            return None, 0, 0, 0, int((time.time() - inizio) * 1000), str(exc)
         latenza = int((time.time() - inizio) * 1000)
 
         uso = getattr(r, "usage_metadata", None)
         token_in = getattr(uso, "prompt_token_count", 0) or 0
         token_out = getattr(uso, "candidates_token_count", 0) or 0
+        token_pensiero = getattr(uso, "thoughts_token_count", 0) or 0
         testo_risposta = getattr(r, "text", None)
-        return testo_risposta, token_in, token_out, latenza, None
+        return testo_risposta, token_in, token_out, token_pensiero, latenza, None
 
     def versione(self):
         """Nome esatto del modello, da salvare con il run: senza, i numeri non

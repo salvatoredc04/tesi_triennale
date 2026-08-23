@@ -206,6 +206,7 @@ class Esploratore(object):
         self.stati_uguali = 0
         self.soglia = conf.get("soglia_stagnazione", 3)
         self.token = 0
+        self.token_pensiero = 0
         self.budget = conf["budget_token"]
         self.larghezza, self.altezza = adb.dimensioni_schermo()
 
@@ -290,8 +291,15 @@ class Esploratore(object):
 
     # --- budget -----------------------------------------------------------
 
-    def somma_token(self, token_in, token_out):
-        self.token += token_in + token_out
+    def somma_token(self, token_in, token_out, token_pensiero=0):
+        """Tutto quello che la chiamata e' costata, ragionamento compreso.
+
+        Sul modello in uso il ragionamento non si puo' spegnere e vale circa 350
+        token per chiamata: escluderlo farebbe terminare i run molto oltre il
+        budget dichiarato, e di quanto dipenderebbe dalla modalita' (decisione 22).
+        """
+        self.token += token_in + token_out + token_pensiero
+        self.token_pensiero += token_pensiero
 
     def budget_esaurito(self):
         return self.token >= self.budget
