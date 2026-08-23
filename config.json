@@ -27,7 +27,7 @@
 
   "cronologia_n": 15,
   "soglia_stagnazione": 3,
-  "tetto_minuti": 30,
+  "tetto_minuti": 120,
 
   "snapshot": "baseline",
   "serial": null,
