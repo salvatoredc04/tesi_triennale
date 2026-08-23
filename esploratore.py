@@ -161,31 +161,67 @@ def normalizza(activity, package):
 # Crash
 # --------------------------------------------------------------------------
 
-RE_ECCEZIONE = re.compile(r"^\s*(?:FATAL EXCEPTION.*|.*?)\b([\w.]*(?:Exception|Error))\b")
+RE_ECCEZIONE = re.compile(r"\b([\w$]+(?:\.[\w$]+)*(?:Exception|Error))\b")
+RE_FRAME = re.compile(r"\bat\s+([\w.$]+\.[\w$<>]+)\(")
+
+
+def prefissi_app(package):
+    """I prefissi con cui un frame dello stack puo' appartenere all'app.
+
+    L'applicationId della build di debug e' `de.rampro.activitydiary.debug`, ma
+    le classi stanno in `de.rampro.activitydiary`: confrontare i frame con il
+    solo applicationId non ne troverebbe mai uno. Si prova prima il piu'
+    specifico, poi il package senza il suffisso di variante, poi il dominio del
+    produttore.
+    """
+    pezzi = package.split(".")
+    prefissi = [package]
+    if len(pezzi) > 2:
+        prefissi.append(".".join(pezzi[:-1]))
+        prefissi.append(".".join(pezzi[:2]))
+    fuori = []
+    for pre in prefissi:
+        if pre not in fuori:
+            fuori.append(pre)
+    return fuori
 
 
 def firma_crash(testo, package):
     """Coppia (classe dell'eccezione, primo frame che appartiene al package).
 
-    E' il criterio di unicizzazione: senza, i conteggi non sono confrontabili
-    con quelli della letteratura.
+    E' il criterio di unicizzazione: senza il frame i crash si deduplicherebbero
+    sulla sola classe dell'eccezione, e due NumberFormatException in due punti
+    diversi dell'app conterebbero per una sola (decisione 27).
     """
-    if not testo or "FATAL EXCEPTION" not in testo and "ANR in" not in testo:
+    if not testo:
         return None
-    eccezione, frame = "", ""
-    for riga in testo.splitlines():
+    if "FATAL EXCEPTION" not in testo and "ANR in" not in testo:
+        return None
+    # Si legge l'ultimo blocco: se in un passo sono avvenuti due crash, quello
+    # che conta e' il piu' recente, e il buffer si ripulisce subito dopo.
+    inizio = testo.rfind("FATAL EXCEPTION")
+    blocco = testo[inizio:] if inizio >= 0 else testo
+
+    eccezione, frame, frames = "", "", []
+    for riga in blocco.splitlines():
         if not eccezione:
-            m = re.search(r"([\w.]+(?:Exception|Error))", riga)
-            if m and ("FATAL" in testo[:testo.find(riga) + 1] or True):
+            m = RE_ECCEZIONE.search(riga)
+            if m:
                 eccezione = m.group(1)
-        if not frame and package.split(".")[0] in riga and " at " in riga:
-            m = re.search(r"at\s+([\w.$]+\.[\w$<>]+)\(", riga)
-            if m and package.split(".")[0] in m.group(1):
-                frame = m.group(1)
-        if eccezione and frame:
-            break
+        m = RE_FRAME.search(riga)
+        if m:
+            frames.append(m.group(1))
     if not eccezione:
         return None
+
+    for prefisso in prefissi_app(package):
+        for f in frames:
+            if f.startswith(prefisso + "."):
+                frame = f
+                break
+        if frame:
+            break
+
     return "%s @ %s" % (eccezione, frame or "sconosciuto")
 
 
