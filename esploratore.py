@@ -37,14 +37,82 @@ def _trova_aapt2():
     return trovati[-1] if trovati else None
 
 
+RE_ELEMENTO = re.compile(r"^(\s*)E:\s*([\w.$-]+)")
+RE_ATTRIBUTO = re.compile(r"^(\s*)A:\s")
+RE_NOME = re.compile(
+    r'A:\s*(?:http://schemas\.android\.com/apk/res/)?android:name'
+    r'(?:\(0x[0-9a-fA-F]+\))?\s*=\s*"([^"]*)"')
+RE_PACKAGE = re.compile(r'A:\s*package\s*=\s*"([^"]*)"')
+
+
+def _leggi_manifest(testo):
+    """Dal dump di `aapt2 dump xmltree` al package e ai nomi delle activity.
+
+    Si segue l'annidamento per indentazione invece di riconoscere le righe una a
+    una: il formato di xmltree cambia fra versioni delle build-tools — nella
+    36.0.0 il nome dell'attributo e' preceduto dall'URI dello schema — mentre la
+    struttura ad albero e' la stessa da sempre. Cosi' l'attributo `name` di un
+    intent-filter non viene scambiato per quello dell'activity che lo contiene.
+
+    Gli `activity-alias` restano fuori: sono un secondo nome per un'activity gia'
+    dichiarata, non una schermata in piu' (decisione 19).
+    """
+    package, nomi = "", []
+    pila = []                       # (indentazione, nome dell'elemento aperto)
+
+    for riga in testo.splitlines():
+        m = RE_ELEMENTO.match(riga)
+        if m:
+            indentazione = len(m.group(1))
+            while pila and pila[-1][0] >= indentazione:
+                pila.pop()
+            pila.append((indentazione, m.group(2)))
+            continue
+
+        m = RE_ATTRIBUTO.match(riga)
+        if not m:
+            continue
+        indentazione = len(m.group(1))
+        while pila and pila[-1][0] >= indentazione:
+            pila.pop()
+        contenitore = pila[-1][1] if pila else ""
+
+        if contenitore == "manifest" and not package:
+            mp = RE_PACKAGE.search(riga)
+            if mp:
+                package = mp.group(1)
+        elif contenitore == "activity":
+            mn = RE_NOME.search(riga)
+            if mn and mn.group(1):
+                nomi.append(mn.group(1))
+
+    return package, nomi
+
+
+def _espandi(nome, package):
+    """`.ui.main.MainActivity` e `MainActivity` sono forme relative al package."""
+    if nome.startswith("."):
+        return package + nome
+    if "." not in nome:
+        return package + "." + nome
+    return nome
+
+
 def activity_dichiarate(package, escluse, cartella):
     """Elenco delle activity dell'app, letto dal manifest.
 
     Non si usa la Activity Resolver Table di dumpsys package, che elenca le sole
     activity con un intent filter (decisione 1). Le activity di diagnostica
     incluse nella build di debug si tolgono per nome.
+
+    La copia di riserva si cerca accanto al programma, non nella cartella del
+    run, che a ogni run e' nuova e vuota. Nella cartella del run l'elenco si
+    scrive sempre, perche' il denominatore faccia parte di cio' che il run lascia
+    sul disco.
     """
-    file_elenco = os.path.join(cartella, "activities.txt")
+    file_run = os.path.join(cartella, "activities.txt")
+    file_riserva = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "activities.txt")
 
     aapt2 = _trova_aapt2()
     if aapt2:
@@ -55,23 +123,15 @@ def activity_dichiarate(package, escluse, cartella):
         res = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml",
                               apk_locale], capture_output=True)
         testo = res.stdout.decode("utf-8", "replace")
-        nomi = set()
-        dentro = False
-        for riga in testo.splitlines():
-            if re.search(r'E:\s*activity(-alias)?\b', riga):
-                dentro = True
-                continue
-            if re.search(r'E:\s*\w+', riga) and not re.search(r'E:\s*(intent-filter|action|category|data|meta-data)', riga):
-                if not re.search(r'E:\s*activity', riga):
-                    dentro = False
-            if dentro:
-                m = re.search(r'A:\s*(?:android:)?name[^=]*="([^"]+)"', riga)
-                if m:
-                    nomi.add(m.group(1))
-                    dentro = False
-        elenco = sorted(n for n in nomi if n and not n.startswith("android."))
-    elif os.path.exists(file_elenco):
-        elenco = [r.strip() for r in open(file_elenco, encoding="utf-8") if r.strip()]
+        package_manifest, nomi = _leggi_manifest(testo)
+        elenco = sorted({_espandi(n, package_manifest or package) for n in nomi})
+        if not elenco:
+            raise RuntimeError(
+                "aapt2 ha prodotto un manifest da cui non si ricava nessuna "
+                "activity: il denominatore sarebbe zero. Controllare il formato "
+                "di `aapt2 dump xmltree` di questa versione delle build-tools.")
+    elif os.path.exists(file_riserva):
+        elenco = [r.strip() for r in open(file_riserva, encoding="utf-8") if r.strip()]
     else:
         raise RuntimeError(
             "aapt2 non trovato e activities.txt assente: il denominatore della "
@@ -79,9 +139,10 @@ def activity_dichiarate(package, escluse, cartella):
             "di un run mancato.")
 
     elenco = [a for a in elenco if a not in escluse]
-    with open(file_elenco, "w", encoding="utf-8") as f:
-        for a in elenco:
-            f.write(a + "\n")
+    for destinazione in (file_run, file_riserva):
+        with open(destinazione, "w", encoding="utf-8") as f:
+            for a in elenco:
+                f.write(a + "\n")
     return elenco
 
 
