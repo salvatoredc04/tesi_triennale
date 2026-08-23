@@ -194,6 +194,87 @@ def firma_stato(elementi):
 
 
 # --------------------------------------------------------------------------
+# Annotazione Set-of-Mark (modalita' C)
+# --------------------------------------------------------------------------
+
+COLORI = [(230, 30, 30), (30, 110, 220), (20, 150, 70), (200, 120, 0),
+          (140, 40, 190), (0, 150, 160), (190, 0, 110)]
+
+
+def annota(png_bytes, elementi):
+    """Disegna i riquadri numerati sopra lo screenshot. Ritorna i byte del PNG.
+
+    Si annotano tutti gli elementi, senza tetto e senza filtri (decisione 14):
+    C riceve esattamente gli stessi elementi di A.
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+    d = ImageDraw.Draw(img)
+
+    dim = max(18, img.width // 40)
+    font = None
+    for percorso in (r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf",
+                     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
+        try:
+            font = ImageFont.truetype(percorso, dim)
+            break
+        except Exception:
+            continue
+    if font is None:
+        font = ImageFont.load_default()
+
+    spessore = max(2, img.width // 400)
+    occupati = []
+
+    def libero(r):
+        for o in occupati:
+            if not (r[2] <= o[0] or r[0] >= o[2] or r[3] <= o[1] or r[1] >= o[3]):
+                return False
+        return True
+
+    for e in elementi:
+        x1, y1, x2, y2 = e["bounds"]
+        colore = COLORI[(e["id"] - 1) % len(COLORI)]
+        d.rectangle([x1, y1, x2, y2], outline=colore, width=spessore)
+
+        testo = str(e["id"])
+        try:
+            l, t, r, b = d.textbbox((0, 0), testo, font=font)
+            tw, th = r - l, b - t
+        except Exception:
+            tw, th = d.textsize(testo, font=font)
+        pad = max(2, dim // 6)
+        lw, lh = tw + 2 * pad, th + 2 * pad
+
+        candidati = [(x1, y1 - lh), (x1, y1), (x2 - lw, y1), (x2 - lw, y1 - lh),
+                     (x1, y2 - lh), (x2 - lw, y2 - lh)]
+        for k in range(1, 12):
+            candidati.append((x1 + k * lw // 2, y1))
+
+        scelto = None
+        for (cx, cy) in candidati:
+            cx = max(0, min(cx, img.width - lw))
+            cy = max(0, min(cy, img.height - lh))
+            rect = (cx, cy, cx + lw, cy + lh)
+            if libero(rect):
+                scelto = rect
+                break
+        if scelto is None:
+            cx = max(0, min(x1, img.width - lw))
+            cy = max(0, min(y1, img.height - lh))
+            scelto = (cx, cy, cx + lw, cy + lh)
+
+        occupati.append(scelto)
+        d.rectangle(list(scelto), fill=colore)
+        d.text((scelto[0] + pad, scelto[1] + pad), testo, fill=(255, 255, 255), font=font)
+
+    fuori = io.BytesIO()
+    img.save(fuori, format="PNG")
+    return fuori.getvalue()
+
+
+# --------------------------------------------------------------------------
 # L'interfaccia e le tre implementazioni
 # --------------------------------------------------------------------------
 
@@ -259,5 +340,28 @@ class PercezioneTesto(Percezione):
         return _per_indice(bersaglio, osservazione)
 
 
+class PercezioneIbrida(Percezione):
+    """C — il modello vede lo schermo annotato e risponde con un numero."""
+
+    nome = "C"
+
+    def blocco(self, osservazione):
+        # L'immagine annotata si costruisce qui e non nel ciclo, cosi' il ciclo
+        # non deve sapere quale modalita' e' attiva. Resta nell'osservazione
+        # perche' run.py la salvi accanto allo screenshot grezzo.
+        annotato = annota(osservazione["png"], osservazione["elementi"])
+        osservazione["png_annotato"] = annotato
+        righe = []
+        for e in osservazione["elementi"]:
+            etichetta = (" - " + e["etichetta"]) if e["etichetta"] else ""
+            righe.append("%d: %s%s" % (e["id"], e["classe"], etichetta))
+        testo = ("SCHERMATA ANNOTATA\nOgni elemento interattivo e' racchiuso in un "
+                 "riquadro numerato. Legenda dei riquadri:\n" + "\n".join(righe))
+        return testo, [annotato]
+
+    def risolvi(self, bersaglio, osservazione):
+        return _per_indice(bersaglio, osservazione)
+
+
 def costruisci(modalita):
-    return {"A": PercezioneTesto}[modalita]()
+    return {"A": PercezioneTesto, "C": PercezioneIbrida}[modalita]()
