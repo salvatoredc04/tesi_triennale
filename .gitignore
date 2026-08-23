@@ -1,0 +1,25 @@
+# Risultati dei run: migliaia di screenshot e dump XML, non vanno su GitHub.
+# I riepiloghi e le configurazioni si allegano alla tesi, non al repository.
+risultati/
+campagna.log
+
+# APK scaricato dal dispositivo per leggere il manifest
+*.apk
+
+# Il denominatore della copertura si rigenera dal manifest a ogni run, e una
+# copia finisce nella cartella del run: quella nella radice e' solo la riserva
+# locale per quando aapt2 non c'e'.
+activities.txt
+
+# Configurazioni degli strumenti di sviluppo
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# La chiave API si legge da GEMINI_API_KEY e non deve mai finire in un file
+.env
+*.key

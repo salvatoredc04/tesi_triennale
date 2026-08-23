@@ -1,0 +1,32 @@
+{
+  "package": "de.rampro.activitydiary.debug",
+  "main_activity": "de.rampro.activitydiary.ui.main.MainActivity",
+  "activities_escluse": [
+    "org.acra.dialog.CrashReportDialog",
+    "leakcanary.internal.activity.LeakActivity",
+    "leakcanary.internal.RequestStoragePermissionActivity"
+  ],
+  "permessi": [
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE"
+  ],
+
+  "modalita": "A",
+  "budget_token": 200000,
+
+  "modello": "gemini-3.6-flash",
+  "temperatura": 1.0,
+  "top_p": 0.9,
+  "seed": 1,
+  "max_output_tokens": 120,
+  "pausa_chiamate": 4,
+
+  "cronologia_n": 15,
+  "soglia_stagnazione": 3,
+  "tetto_minuti": 30,
+
+  "snapshot": "baseline",
+  "serial": null,
+  "out": "risultati"
+}
