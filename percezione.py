@@ -337,9 +337,14 @@ class PercezioneTesto(Percezione):
     nome = "A"
 
     def blocco(self, osservazione):
-        voci = [_voce_testuale(e) for e in osservazione["elementi"]]
-        testo = ("ELEMENTI DELLA SCHERMATA\n"
-                 + json.dumps(voci, ensure_ascii=False, indent=1))
+        # Una riga per elemento, senza spazi di allineamento. La forma
+        # indentata costava il 46% dei token di questa modalita' in sole
+        # spaziature, cioe' piu' di qualunque differenza fra le tre
+        # rappresentazioni (decisione 25).
+        righe = [json.dumps(_voce_testuale(e), ensure_ascii=False,
+                            separators=(",", ":"))
+                 for e in osservazione["elementi"]]
+        testo = "ELEMENTI DELLA SCHERMATA\n" + "\n".join(righe)
         return testo, []
 
     def risolvi(self, bersaglio, osservazione):
