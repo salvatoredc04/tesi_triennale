@@ -16,6 +16,8 @@ ADB = "adb"
 SERIAL = None                      # valorizzato da run.py leggendo la configurazione
 DEVICE_XML = "/sdcard/strumento_dump.xml"
 DEVICE_PNG = "/sdcard/strumento_shot.png"
+APICE = chr(39)
+BACKSLASH = chr(92)
 
 
 def configura(serial=None, adb_path="adb"):
@@ -93,11 +95,23 @@ def tap(x, y):
     esegui(["shell", "input", "tap", str(int(x)), str(int(y))])
 
 
-def scrivi_testo(valore):
-    """input text non accetta gli spazi: si sostituiscono con %s, come vuole adb."""
-    ripulito = (valore or "").replace(" ", "%s")
-    esegui(["shell", "input", "text", ripulito])
-    esegui(["shell", "input", "keyevent", "KEYCODE_ENTER"], tollera_errore=True)
+def per_shell(valore):
+    """Quota il testo per la shell del dispositivo.
+
+    `adb shell` concatena gli argomenti e li fa interpretare dalla shell di
+    Android: un apostrofo, una parentesi o una e commerciale nel testo scelto dal
+    modello romperebbero il comando, e l'azione TESTO fallirebbe per un motivo
+    che non ha niente a che vedere con la percezione. Gli spazi restano %s, che
+    e' la forma che `input text` vuole.
+    """
+    testo = (valore or "").replace(" ", "%s")
+    return APICE + testo.replace(APICE, APICE + BACKSLASH + APICE + APICE) + APICE
+
+
+def scrivi_testo(valore, invio=True):
+    esegui(["shell", "input", "text", per_shell(valore)])
+    if invio:
+        esegui(["shell", "input", "keyevent", "KEYCODE_ENTER"], tollera_errore=True)
 
 
 def scorri(direzione, larghezza, altezza):

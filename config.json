@@ -21,6 +21,9 @@
   "seed": 1,
   "max_output_tokens": 1024,
   "pausa_chiamate": 4,
+  "tentativi_api": 3,
+  "attesa_massima_s": 90,
+  "errori_api_di_fila": 3,
 
   "cronologia_n": 15,
   "soglia_stagnazione": 3,

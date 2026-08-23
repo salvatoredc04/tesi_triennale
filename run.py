@@ -136,6 +136,8 @@ def main():
     bersagli_non_validi = 0
     azioni_senza_effetto = 0
     risposte_malformate = 0
+    errori_api = 0
+    errori_di_fila = 0
     interventi = 0
     motivo_fine = "budget"
     inizio = time.time()
@@ -160,17 +162,28 @@ def main():
             percezione, oss, oss["activity"], esploratore.visitate,
             len(esploratore.dichiarate), cronologia[-conf.get("cronologia_n", 15):])
 
-        risposta, tin, tout, tpen, latenza, errore = modello.genera(testo_prompt, immagini)
+        chiamata = modello.genera(testo_prompt, immagini)
+        risposta, errore = chiamata["testo"], chiamata["errore"]
+        tin, tout, tpen = (chiamata["token_in"], chiamata["token_out"],
+                           chiamata["token_pensiero"])
+        latenza = chiamata["latenza_ms"]
         esploratore.somma_token(tin, tout, tpen)
 
-        azione = prm.leggi_risposta(risposta) if risposta else None
-        if azione is None:
-            risposte_malformate += 1
+        # Un guasto dell'API non e' una risposta malformata: la prima non dice
+        # niente sulla modalita', la seconda e' una delle quantita' da
+        # confrontare fra le tre condizioni (decisione 26).
+        punto, elemento, azione = None, None, None
+        if errore:
+            esito = "errore API"
+            errori_di_fila += 1
+        else:
+            errori_di_fila = 0
+            azione = prm.leggi_risposta(risposta)
+            esito = "ok" if azione else "risposta malformata"
+            if azione is None:
+                risposte_malformate += 1
 
-        punto, elemento, esito = None, None, "ok"
-        if azione is None:
-            esito = "risposta malformata"
-        elif azione["tipo"] in ("TAP", "TESTO"):
+        if azione is not None and azione["tipo"] in ("TAP", "TESTO"):
             punto, elemento = percezione.risolvi(azione["bersaglio"], oss)
             if punto is None:
                 bersagli_non_validi += 1
@@ -236,6 +249,7 @@ def main():
             "esito": esito,
             "stato_cambiato": cambiato,
             "latenza_ms": latenza,
+            "tentativi_api": chiamata["tentativi"],
             "crash": crash,
             "intervento": intervento,
             "errore_api": errore,
@@ -254,8 +268,11 @@ def main():
                  esploratore.token, conf["budget_token"], visitate, totale, pct, esito))
 
         if errore:
-            print("  errore API: %s" % errore)
-            time.sleep(5)
+            errori_api += 1
+            print("  errore API: %s" % errore.replace(chr(10), " ")[:160])
+            if errori_di_fila >= conf.get("errori_api_di_fila", 3):
+                motivo_fine = "errore API persistente"
+                break
 
     registro.close()
 
@@ -272,6 +289,7 @@ def main():
         "bersagli_non_validi": bersagli_non_validi,
         "azioni_senza_effetto": azioni_senza_effetto,
         "risposte_malformate": risposte_malformate,
+        "errori_api": errori_api,
         "interventi": interventi,
         "motivo_terminazione": motivo_fine,
         "durata_s": int(time.time() - inizio),

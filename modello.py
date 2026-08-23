@@ -9,6 +9,7 @@ ragione per cui la terminazione a budget e' un criterio e non un'approssimazione
 
 import logging
 import os
+import re
 import time
 
 # La libreria avvisa a ogni chiamata che non conviene usare l'automatic function
@@ -16,6 +17,30 @@ import time
 # migliaia di chiamate rende illeggibile il diario della campagna.
 for _nome in ("google_genai.models", "google.genai.models"):
     logging.getLogger(_nome).setLevel(logging.ERROR)
+
+
+TRANSITORI = ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE",
+              "500", "INTERNAL", "DEADLINE_EXCEEDED", "504")
+
+
+def transitorio(messaggio):
+    """Un guasto che ha senso riprovare, invece di uno che si ripetera' uguale."""
+    return any(s in messaggio for s in TRANSITORI)
+
+
+def attesa_suggerita(messaggio, predefinita=20):
+    """I secondi che l'API stessa chiede di aspettare, se li dice.
+
+    Il messaggio del 429 li porta in due forme, `retryDelay': '57s'` e
+    `Please retry in 57.5s`: si prende la prima che si trova.
+    """
+    for schema in (r"retryDelay'?\s*:\s*'?(\d+(?:\.\d+)?)s",
+                   r"retry in\s+(\d+(?:\.\d+)?)s"):
+        m = re.search(schema, messaggio)
+        if m:
+            return float(m.group(1)) + 1
+    return predefinita
+
 
 
 class Modello(object):
@@ -42,14 +67,13 @@ class Modello(object):
         self.ultima_chiamata = time.time()
 
     def genera(self, testo, immagini):
-        """Ritorna (risposta, token_in, token_out, token_pensiero, latenza_ms, errore).
+        """Una chiamata al modello. Ritorna un dizionario, mai un'eccezione.
 
-        I token di ragionamento si restituiscono a parte perche' sul modello in
-        uso non si possono spegnere, valgono circa 350 per chiamata e si pagano:
-        sommarli al budget e' l'unico modo perche' la terminazione a budget
-        misuri quello che dice di misurare (decisione 22).
+        Distingue due cose che il ciclo non deve confondere: una risposta che
+        arriva e non si lascia leggere, che e' una risposta malformata e si
+        conta, e una chiamata che non arriva affatto, che e' un guasto
+        dell'infrastruttura e non dice niente sulla modalita' (decisione 26).
         """
-        self._attendi()
         contenuti = []
         for png in immagini:
             contenuti.append(self.tipi.Part.from_bytes(data=png, mime_type="image/png"))
@@ -58,24 +82,43 @@ class Modello(object):
         cfg = self.tipi.GenerateContentConfig(
             temperature=self.conf.get("temperatura", 1.0),
             top_p=self.conf.get("top_p", 0.9),
-            max_output_tokens=self.conf.get("max_output_tokens", 120),
+            max_output_tokens=self.conf.get("max_output_tokens", 1024),
             seed=self.conf.get("seed"),
         )
 
+        tentativi = max(1, self.conf.get("tentativi_api", 3))
+        attesa_massima = self.conf.get("attesa_massima_s", 90)
         inizio = time.time()
-        try:
-            r = self.client.models.generate_content(
-                model=self.nome, contents=contenuti, config=cfg)
-        except Exception as exc:
-            return None, 0, 0, 0, int((time.time() - inizio) * 1000), str(exc)
-        latenza = int((time.time() - inizio) * 1000)
+        ultimo_errore = ""
 
-        uso = getattr(r, "usage_metadata", None)
-        token_in = getattr(uso, "prompt_token_count", 0) or 0
-        token_out = getattr(uso, "candidates_token_count", 0) or 0
-        token_pensiero = getattr(uso, "thoughts_token_count", 0) or 0
-        testo_risposta = getattr(r, "text", None)
-        return testo_risposta, token_in, token_out, token_pensiero, latenza, None
+        for tentativo in range(tentativi):
+            self._attendi()
+            try:
+                r = self.client.models.generate_content(
+                    model=self.nome, contents=contenuti, config=cfg)
+            except Exception as exc:
+                ultimo_errore = str(exc)
+                if tentativo < tentativi - 1 and transitorio(ultimo_errore):
+                    time.sleep(min(attesa_suggerita(ultimo_errore), attesa_massima))
+                    continue
+                break
+
+            uso = getattr(r, "usage_metadata", None)
+            return {
+                "testo": getattr(r, "text", None),
+                "token_in": getattr(uso, "prompt_token_count", 0) or 0,
+                "token_out": getattr(uso, "candidates_token_count", 0) or 0,
+                "token_pensiero": getattr(uso, "thoughts_token_count", 0) or 0,
+                "latenza_ms": int((time.time() - inizio) * 1000),
+                "tentativi": tentativo + 1,
+                "errore": None,
+            }
+
+        return {
+            "testo": None, "token_in": 0, "token_out": 0, "token_pensiero": 0,
+            "latenza_ms": int((time.time() - inizio) * 1000),
+            "tentativi": tentativi, "errore": ultimo_errore,
+        }
 
     def versione(self):
         """Nome esatto del modello, da salvare con il run: senza, i numeri non
