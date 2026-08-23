@@ -155,7 +155,16 @@ def main():
             break
 
         passo += 1
-        oss = osserva()
+        # Se l'osservazione non riesce nemmeno dopo i tentativi di adb, il run
+        # finisce dichiarandolo, invece di morire con un'eccezione: cosi'
+        # riepilogo.json viene scritto e i passi gia' fatti restano usabili
+        # (decisione 30).
+        try:
+            oss = osserva()
+        except RuntimeError as exc:
+            motivo_fine = "osservazione fallita: %s" % exc
+            passo -= 1
+            break
         oss["larghezza"] = esploratore.larghezza
         oss["altezza"] = esploratore.altezza
         esploratore.registra_activity(oss["activity"])
@@ -203,7 +212,11 @@ def main():
         # contenimento e il riavvio dopo un crash cambiano lo stato: eseguirli
         # per primi attribuirebbe al modello l'effetto dell'intervento
         # (decisione 24, e ordine dei passi 8 e 10 della specifica).
-        dopo = perc.raccogli(adb.dump_xml())
+        try:
+            dopo = perc.raccogli(adb.dump_xml())
+        except RuntimeError as exc:
+            motivo_fine = "osservazione fallita: %s" % exc
+            break
         firma_dopo = perc.firma_stato(dopo)
         activity_dopo = adb.activity_corrente()
         esploratore.registra_activity(activity_dopo)

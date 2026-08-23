@@ -43,11 +43,29 @@ def esegui(args, binario=False, timeout=60, tollera_errore=False):
 # Osservazione
 # --------------------------------------------------------------------------
 
-def dump_xml():
-    """Gerarchia della GUI. Ritorna il testo XML."""
-    esegui(["shell", "uiautomator", "dump", DEVICE_XML])
-    dati = esegui(["exec-out", "cat", DEVICE_XML], binario=True)
-    return dati.decode("utf-8", "replace")
+def dump_xml(tentativi=3, pausa=1.5):
+    """Gerarchia della GUI. Ritorna il testo XML.
+
+    `uiautomator dump` fallisce a intermittenza — durante un'animazione, o
+    quando il servizio di accessibilita' e' momentaneamente occupato — e un
+    fallimento isolato non e' una ragione per perdere un run intero
+    (decisione 30). Si controlla anche che il file contenga davvero una
+    gerarchia: il comando puo' riuscire e lasciare un dump vuoto.
+    """
+    ultimo = None
+    for tentativo in range(tentativi):
+        try:
+            esegui(["shell", "uiautomator", "dump", DEVICE_XML])
+            testo = esegui(["exec-out", "cat", DEVICE_XML],
+                           binario=True).decode("utf-8", "replace")
+            if "<hierarchy" in testo:
+                return testo
+            ultimo = RuntimeError("dump riuscito ma senza gerarchia")
+        except RuntimeError as exc:
+            ultimo = exc
+        if tentativo < tentativi - 1:
+            time.sleep(pausa)
+    raise ultimo
 
 
 def screenshot_png():
