@@ -1,9 +1,10 @@
-# Strumento di GUI testing automatico per Android
+# PrismaDroid
 
-Esploratore automatico di applicazioni Android guidato da un modello linguistico, in cui la
-**modalità di percezione della schermata è un parametro di configurazione**. Le tre condizioni sono
-identiche in tutto il resto (stesso ciclo, stesso spazio delle azioni, stesso formato della
-risposta, stesso budget) e differiscono solo per come lo schermo viene descritto al modello:
+Strumento di GUI testing automatico per applicazioni Android, guidato da un modello linguistico, in
+cui la **modalità di percezione della schermata è un parametro di configurazione**. Le tre
+condizioni sono identiche in tutto il resto (stesso ciclo, stesso spazio delle azioni, stesso
+formato della risposta, stesso budget) e differiscono solo per come lo schermo viene descritto al
+modello:
 
 - **A**, solo testo: l'elenco strutturato dei widget ricavato dal dump XML di UIAutomator; il
   modello risponde con l'indice dell'elemento;
@@ -11,7 +12,7 @@ risposta, stesso budget) e differiscono solo per come lo schermo viene descritto
 - **C**, ibrida: lo screenshot annotato con riquadri numerati, più la legenda; il modello risponde
   con il numero del riquadro.
 
-Lo strumento è nato per un confronto preliminare fra le tre modalità su una applicazione del
+PrismaDroid è nato per un confronto preliminare fra le tre modalità su una applicazione del
 benchmark Themis, e per questo produce per ogni passo una registrazione completa di ciò che è
 successo.
 
