@@ -115,10 +115,3 @@ conteggio. Non tocca il dispositivo.
 Nessuna condizione sulla modalità esiste fuori da `percezione.py` e da `prompt.py`: è la proprietà
 che rende confrontabili i numeri delle tre condizioni, e va verificata con una ricerca sul testo
 dopo ogni modifica.
-
-## Nota sui riferimenti numerati
-
-Alcuni commenti nel codice e alcuni messaggi di commit rimandano a una *decisione* o a una *voce*
-con un numero, per esempio "(decisione 22)". Sono riferimenti al registro delle decisioni di
-progetto, riportato per intero nel capitolo 4 dell'elaborato: il commento resta comprensibile da
-solo, il numero serve a ritrovare la discussione estesa e le alternative scartate.
