@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-modello.py — client del modello.
+modello.py: client del modello.
 
 I token non si stimano mai: si leggono dai metadati della risposta. E' la
 ragione per cui la terminazione a budget e' un criterio e non un'approssimazione.

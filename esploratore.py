@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-esploratore.py — il layer di testing.
+esploratore.py: il layer di testing.
 
 Sono i meccanismi che trasformano un agente che clicca in un esploratore che
 copre. Operano tutti sull'osservazione e sul ciclo, sono identici nelle tre
@@ -50,8 +50,8 @@ def _leggi_manifest(testo):
     """Dal dump di `aapt2 dump xmltree` al package e ai nomi delle activity.
 
     Si segue l'annidamento per indentazione invece di riconoscere le righe una a
-    una: il formato di xmltree cambia fra versioni delle build-tools — nella
-    36.0.0 il nome dell'attributo e' preceduto dall'URI dello schema — mentre la
+    una: il formato di xmltree cambia fra versioni delle build-tools (nella
+    36.0.0 il nome dell'attributo e' preceduto dall'URI dello schema), mentre la
     struttura ad albero e' la stessa da sempre. Cosi' l'attributo `name` di un
     intent-filter non viene scambiato per quello dell'activity che lo contiene.
 

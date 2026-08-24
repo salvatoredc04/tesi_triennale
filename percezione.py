@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-percezione.py — il parametro manipolabile del lavoro.
+percezione.py: il parametro manipolabile del lavoro.
 
 Un'interfaccia, tre implementazioni. Il resto del programma non sa quale sia
 attiva: se una condizione sulla modalita' compare fuori da questo file e da
@@ -332,7 +332,7 @@ def _per_indice(bersaglio, osservazione):
 
 
 class PercezioneTesto(Percezione):
-    """A — il modello legge la gerarchia, non vede lo schermo."""
+    """A: il modello legge la gerarchia, non vede lo schermo."""
 
     nome = "A"
 
@@ -352,7 +352,7 @@ class PercezioneTesto(Percezione):
 
 
 class PercezioneScreenshot(Percezione):
-    """B — il modello vede lo schermo e risponde con coordinate."""
+    """B: il modello vede lo schermo e risponde con coordinate."""
 
     nome = "B"
 
@@ -390,7 +390,7 @@ class PercezioneScreenshot(Percezione):
 
 
 class PercezioneIbrida(Percezione):
-    """C — il modello vede lo schermo annotato e risponde con un numero."""
+    """C: il modello vede lo schermo annotato e risponde con un numero."""
 
     nome = "C"
 

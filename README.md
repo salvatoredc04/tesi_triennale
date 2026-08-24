@@ -2,8 +2,8 @@
 
 Esploratore automatico di applicazioni Android guidato da un modello linguistico, in cui la
 **modalità di percezione della schermata è un parametro di configurazione**. Le tre condizioni sono
-identiche in tutto il resto — stesso ciclo, stesso spazio delle azioni, stesso formato della
-risposta, stesso budget — e differiscono solo per come lo schermo viene descritto al modello:
+identiche in tutto il resto (stesso ciclo, stesso spazio delle azioni, stesso formato della
+risposta, stesso budget) e differiscono solo per come lo schermo viene descritto al modello:
 
 - **A**, solo testo: l'elenco strutturato dei widget ricavato dal dump XML di UIAutomator; il
   modello risponde con l'indice dell'elemento;
@@ -73,16 +73,16 @@ condizioni e con `--ripetizioni N` quante volte ripeterle.
 
 Una cartella `risultati/run_<modalità>_<etichetta>_<data>/` con dentro:
 
-- `passi.jsonl` — una riga JSON per passo, scritta subito dopo il passo: activity, stato astratto,
-  token in ingresso, in uscita e di ragionamento, azione, bersaglio, esito, se lo stato è cambiato,
-  latenza, crash, interventi e risposta grezza del modello;
-- `riepilogo.json` — copertura, activity visitate, crash unici, bersagli non validi, azioni senza
+- `passi.jsonl`: una riga JSON per passo, scritta subito dopo il passo, con activity, stato
+  astratto, token in ingresso, in uscita e di ragionamento, azione, bersaglio, esito, se lo stato è
+  cambiato, latenza, crash, interventi e risposta grezza del modello;
+- `riepilogo.json`: copertura, activity visitate, crash unici, bersagli non validi, azioni senza
   effetto, risposte malformate, errori dell'API, interventi e motivo della terminazione;
-- `configurazione.json` — la configurazione effettiva, con modello, versione dell'app e dell'API
-  level del dispositivo;
-- `activities.txt` — il denominatore della copertura, letto dal manifest e mai ricalcolato a run
+- `configurazione.json`: la configurazione effettiva, con modello, versione dell'app e API level
+  del dispositivo;
+- `activities.txt`: il denominatore della copertura, letto dal manifest e mai ricalcolato a run
   iniziato;
-- `screenshots/` e `xml/` — uno screenshot e un dump per passo.
+- `screenshots/` e `xml/`: uno screenshot e un dump per passo.
 
 Nessuna delle misure si ricostruisce da un log che non la contenga: per questo la registrazione si
 scrive a ogni passo e non a fine run.
@@ -119,6 +119,6 @@ dopo ogni modifica.
 ## Nota sui riferimenti numerati
 
 Alcuni commenti nel codice e alcuni messaggi di commit rimandano a una *decisione* o a una *voce*
-con un numero, per esempio «(decisione 22)». Sono riferimenti al registro delle decisioni di
+con un numero, per esempio "(decisione 22)". Sono riferimenti al registro delle decisioni di
 progetto, riportato per intero nel capitolo 4 dell'elaborato: il commento resta comprensibile da
 solo, il numero serve a ritrovare la discussione estesa e le alternative scartate.

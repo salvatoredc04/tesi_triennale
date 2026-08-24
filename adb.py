@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adb.py — livello ADB.
+adb.py: livello ADB.
 
 Tutto cio' che parla con il dispositivo passa di qui. Nessun altro modulo
 chiama subprocess. Adattato da pilota.py, che e' gia' stato provato su questo
@@ -46,8 +46,8 @@ def esegui(args, binario=False, timeout=60, tollera_errore=False):
 def dump_xml(tentativi=3, pausa=1.5):
     """Gerarchia della GUI. Ritorna il testo XML.
 
-    `uiautomator dump` fallisce a intermittenza — durante un'animazione, o
-    quando il servizio di accessibilita' e' momentaneamente occupato — e un
+    `uiautomator dump` fallisce a intermittenza (durante un'animazione, o
+    quando il servizio di accessibilita' e' momentaneamente occupato), e un
     fallimento isolato non e' una ragione per perdere un run intero
     (decisione 30). Si controlla anche che il file contenga davvero una
     gerarchia: il comando puo' riuscire e lasciare un dump vuoto.

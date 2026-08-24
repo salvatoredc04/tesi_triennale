@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-campagna.py — i nove run, tre per modalita', in sequenza.
+campagna.py: i nove run, tre per modalita', in sequenza.
 
     python campagna.py
     python campagna.py --modalita A C        (il ripiego del checkpoint: sei run)

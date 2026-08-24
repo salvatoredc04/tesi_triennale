@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-run.py — il ciclo di controllo, e la registrazione.
+run.py: il ciclo di controllo, e la registrazione.
 
     python run.py --modalita A
     python run.py --modalita C --budget 20000 --etichetta prova
@@ -37,7 +37,10 @@ def cartella_run(conf, modalita, etichetta):
     risultati dei run non si toccano.
     """
     marca = datetime.now().strftime("%Y%m%d_%H%M%S")
-    nome = "run_%s_%s_%s" % (modalita, etichetta, marca) if etichetta         else "run_%s_%s" % (modalita, marca)
+    if etichetta:
+        nome = "run_%s_%s_%s" % (modalita, etichetta, marca)
+    else:
+        nome = "run_%s_%s" % (modalita, marca)
     percorso = os.path.join(conf.get("out", "risultati"), nome)
     os.makedirs(os.path.join(percorso, "screenshots"), exist_ok=True)
     os.makedirs(os.path.join(percorso, "xml"), exist_ok=True)

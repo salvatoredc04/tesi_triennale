@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-prompt.py — costruzione del prompt e lettura della risposta.
+prompt.py: costruzione del prompt e lettura della risposta.
 
 Prefisso e suffisso li costruisce una sola funzione, comune alle tre modalita';
 solo il blocco centrale viene dalla percezione. Un solo parser legge le tre

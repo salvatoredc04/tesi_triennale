@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-tabella53.py — rigenera la tabella dei costi di sezione 5.3 con il codice dello
+tabella53.py: rigenera la tabella dei costi di sezione 5.3 con il codice dello
 strumento, invece che con quello del pilota.
 
 Serve perche' la vista testuale dello strumento non porta il resource-id come
