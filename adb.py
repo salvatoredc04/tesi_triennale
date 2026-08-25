@@ -27,12 +27,21 @@ def configura(serial=None, adb_path="adb"):
 
 
 def esegui(args, binario=False, timeout=60, tollera_errore=False):
-    """Esegue un comando adb. Ritorna bytes se binario=True, altrimenti str."""
+    """Esegue un comando adb. Ritorna bytes se binario=True, altrimenti str.
+
+    Un comando che non risponde entro il timeout diventa un `RuntimeError` come
+    qualunque altro fallimento. Chi chiama deve poter intercettare un tipo solo:
+    il `TimeoutExpired` di subprocess e' un'altra classe, e passava attraverso
+    tutte le protezioni scritte per il caso normale (decisione 34).
+    """
     cmd = [ADB]
     if SERIAL:
         cmd += ["-s", SERIAL]
     cmd += args
-    res = subprocess.run(cmd, capture_output=True, timeout=timeout)
+    try:
+        res = subprocess.run(cmd, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("nessuna risposta in %d s: %s" % (timeout, " ".join(args)))
     if res.returncode != 0 and not tollera_errore:
         err = res.stderr.decode("utf-8", "replace").strip()
         raise RuntimeError("comando fallito: %s\n%s" % (" ".join(args), err))
@@ -68,13 +77,28 @@ def dump_xml(tentativi=3, pausa=1.5):
     raise ultimo
 
 
-def screenshot_png():
-    """Screenshot. Ritorna i byte del PNG."""
-    dati = esegui(["exec-out", "screencap", "-p"], binario=True)
-    if not dati.startswith(b"\x89PNG"):
-        esegui(["shell", "screencap", "-p", DEVICE_PNG])
-        dati = esegui(["exec-out", "cat", DEVICE_PNG], binario=True)
-    return dati
+def screenshot_png(tentativi=3, pausa=1.5):
+    """Screenshot. Ritorna i byte del PNG.
+
+    Stessa ripetizione di `dump_xml`, e per la stessa ragione: `screencap` puo'
+    non rispondere entro il timeout quando l'emulatore e' occupato, e un
+    fallimento isolato non deve costare un run intero (decisione 34).
+    """
+    ultimo = None
+    for tentativo in range(tentativi):
+        try:
+            dati = esegui(["exec-out", "screencap", "-p"], binario=True)
+            if not dati.startswith(b"\x89PNG"):
+                esegui(["shell", "screencap", "-p", DEVICE_PNG])
+                dati = esegui(["exec-out", "cat", DEVICE_PNG], binario=True)
+            if dati.startswith(b"\x89PNG"):
+                return dati
+            ultimo = RuntimeError("screencap non ha prodotto un PNG")
+        except RuntimeError as exc:
+            ultimo = exc
+        if tentativo < tentativi - 1:
+            time.sleep(pausa)
+    raise ultimo
 
 
 def activity_corrente():
