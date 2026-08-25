@@ -5,6 +5,7 @@ run.py: il ciclo di controllo, e la registrazione.
 
     python run.py --modalita A
     python run.py --modalita C --budget 20000 --etichetta prova
+    python run.py --modalita B --seed 2
 
 La registrazione si scrive a ogni passo e non a fine run: nessuna metrica del
 capitolo 5 si ricostruisce da un log che non la contiene.
@@ -84,6 +85,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--modalita", choices=["A", "B", "C"])
     ap.add_argument("--budget", type=int)
+    ap.add_argument("--seed", type=int)
     ap.add_argument("--etichetta")
     ap.add_argument("--config", default="config.json")
     ap.add_argument("--senza-snapshot", action="store_true")
@@ -94,6 +96,9 @@ def main():
         conf["modalita"] = args.modalita
     if args.budget:
         conf["budget_token"] = args.budget
+    # `is not None` e non un test di verita': lo zero e' un seed legittimo.
+    if args.seed is not None:
+        conf["seed"] = args.seed
 
     adb.configura(conf.get("serial"))
     modalita = conf["modalita"]
